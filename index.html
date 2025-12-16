@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rehab Jantung Pro - Pasien</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #F8F9FA; color: #343A40; }
+        .nav-active { background-color: #4A90E2; color: #FFFFFF; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .nav-inactive { background-color: #ffffff; color: #6B7280; border: 1px solid #E5E7EB; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .calendar-day { min-height: 80px; font-size: 0.75rem; transition: all 0.2s; }
+        .clickable-icon:active { transform: scale(0.9); }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col bg-gray-50">
+
+    <div id="authOverlay" class="fixed inset-0 z-50 bg-gray-900 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-8 transition-all">
+            
+            <div class="text-center mb-6">
+                <span class="text-5xl">🫀</span>
+                <h2 class="text-2xl font-bold text-gray-800 mt-4">Rehab Jantung</h2>
+            </div>
+
+            <div id="loginView">
+                <p class="text-gray-500 text-sm text-center mb-4">Silakan masuk untuk melanjutkan.</p>
+                <form id="formLogin" class="space-y-4">
+                    <input type="email" id="loginEmail" autocomplete="username" placeholder="Email Terdaftar" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50" required>
+                    <input type="password" id="loginPass" autocomplete="current-password" placeholder="Password" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50" required>
+                    
+                    <button type="submit" id="btnSubmitLogin" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg">Masuk (Login)</button>
+                </form>
+                <div class="mt-6 text-center border-t pt-4">
+                    <p class="text-xs text-gray-500">Belum punya akun?</p>
+                    <button onclick="switchAuthMode('register')" class="text-blue-600 font-bold text-sm hover:underline mt-1">Daftar Akun Baru</button>
+                </div>
+            </div>
+
+            <div id="registerView" class="hidden">
+                <p class="text-gray-500 text-sm text-center mb-4">Buat akun untuk mengisi rekam medis.</p>
+                <form id="formRegister" class="space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Email Aktif</label>
+                        <input type="email" id="regEmail" autocomplete="username" placeholder="contoh@email.com" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-green-500 bg-green-50" required>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Buat Password</label>
+                        <input type="password" id="regPass" autocomplete="new-password" placeholder="Minimal 6 karakter" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-green-500 bg-green-50" required>
+                    </div>
+                    
+                    <button type="submit" id="btnSubmitRegister" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold hover:bg-green-700 transition shadow-lg">Lanjut ke Data Diri ➔</button>
+                </form>
+                <div class="mt-6 text-center border-t pt-4">
+                    <p class="text-xs text-gray-500">Sudah punya akun?</p>
+                    <button onclick="switchAuthMode('login')" class="text-blue-600 font-bold text-sm hover:underline mt-1">Kembali ke Login</button>
+                </div>
+            </div>
+
+            <div id="loadingAuth" class="hidden mt-4 text-center text-blue-600 text-xs font-semibold animate-pulse">Memproses data... mohon tunggu.</div>
+        </div>
+    </div>
+
+    <div id="profileSetupModal" class="fixed inset-0 z-40 bg-gray-800 bg-opacity-95 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div class="text-center mb-4">
+                <h2 class="text-xl font-bold text-gray-800">Lengkapi Data Pasien</h2>
+                <p class="text-gray-500 text-xs">Akun berhasil dibuat! Silakan lengkapi data medis.</p>
+            </div>
+            
+            <div class="bg-blue-50 p-3 rounded-xl border border-blue-100 mb-4 text-left">
+                <p class="text-[10px] text-gray-500 uppercase font-bold">Anda Login Sebagai:</p>
+                <p id="setupEmailDisplay" class="text-sm font-bold text-blue-800 truncate">...</p>
+                <button id="btnCancelSetup" class="text-[10px] text-red-500 underline mt-1 cursor-pointer">Bukan akun ini? Keluar</button>
+            </div>
+
+            <form id="profileForm" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Nama Lengkap Pasien</label>
+                    <input type="text" id="profName" class="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500" placeholder="Contoh: Budi Santoso" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Nomor WhatsApp Aktif</label>
+                    <input type="tel" id="profWa" class="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500" placeholder="08xxxxxxxxxx" required>
+                    <p class="text-[10px] text-orange-500 mt-1">*Wajib diisi untuk konsultasi dokter</p>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Tanggal Lahir</label>
+                    <input type="date" id="profDob" class="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Jenis Kelamin</label>
+                    <select id="profGender" class="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500" required>
+                        <option value="">Pilih...</option>
+                        <option value="Laki-laki">Laki-laki</option>
+                        <option value="Perempuan">Perempuan</option>
+                    </select>
+                </div>
+                <button type="submit" id="btnSaveProfile" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold hover:bg-green-700 transition">Simpan & Mulai</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="appContainer" class="flex-grow flex flex-col hidden">
+        <header class="bg-white shadow-sm sticky top-0 z-30">
+            <div class="container mx-auto max-w-5xl px-4 py-4 flex justify-between items-center">
+                <div>
+                    <h1 class="text-lg font-bold text-gray-800">
+                        Hai, <span id="displayUserName" class="text-blue-600">...</span> 👋
+                    </h1>
+                    <p class="text-[10px] text-gray-500">Rehab Jantung Pro</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btnProfileNav" class="text-xs text-blue-600 font-bold border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-50 transition">Profil Saya</button>
+                    <button id="btnLogout" class="text-xs text-red-500 font-bold border border-red-200 px-3 py-1.5 rounded-lg hover:bg-red-50 transition">Keluar</button>
+                </div>
+            </div>
+            
+            <div class="bg-white border-t border-gray-100 pb-2 pt-2">
+                <div class="container mx-auto max-w-5xl flex justify-center space-x-2 overflow-x-auto px-2">
+                    <button data-target="program" class="nav-btn nav-active px-6 py-2 rounded-full text-sm whitespace-nowrap transition-all">Panduan</button>
+                    <button data-target="log-progress" class="nav-btn nav-inactive px-6 py-2 rounded-full text-sm whitespace-nowrap transition-all">Diary & Grafik</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-grow container mx-auto max-w-5xl p-4 space-y-6">
+            
+            <section id="program" class="content-section">
+                <div class="bg-blue-600 text-white p-6 rounded-2xl shadow-lg mb-4">
+                    <h2 class="text-xl font-bold">Jadwal Minggu Ini</h2>
+                    <p class="text-blue-100 text-sm mb-4">Target: Konsisten 5x seminggu.</p>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                        <div class="bg-white bg-opacity-20 p-2 rounded-lg">
+                            <span class="block text-xl">🏃‍♂️</span>
+                            <span class="font-bold">Aerobik</span>
+                            <span class="block opacity-75">Sen, Sel, Kam</span>
+                        </div>
+                        <div class="bg-white bg-opacity-20 p-2 rounded-lg">
+                            <span class="block text-xl">💪</span>
+                            <span class="font-bold">Kekuatan</span>
+                            <span class="block opacity-75">Rab, Jum</span>
+                        </div>
+                        <div class="bg-white bg-opacity-20 p-2 rounded-lg">
+                            <span class="block text-xl">🧘</span>
+                            <span class="font-bold">Peregangan</span>
+                            <span class="block opacity-75">Setiap Hari</span>
+                        </div>
+                    </div>
+                </div>
+
+                <a href="https://www.youtube.com/channel/UCrdI6PFraqrJjV3Bv0otAPw" target="_blank" class="block bg-white border border-gray-200 p-4 rounded-2xl shadow-sm hover:shadow-md transition active:scale-95 flex items-center gap-4 group">
+                    <div class="h-12 w-12 bg-red-50 rounded-full flex items-center justify-center text-red-600 flex-shrink-0 border border-red-100 group-hover:bg-red-600 group-hover:text-white transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="currentColor" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-gray-800 text-sm group-hover:text-blue-600 transition">Video Panduan Latihan</h3>
+                        <p class="text-xs text-gray-500 mt-1">Klik untuk menonton tutorial gerakan di YouTube Channel kami.</p>
+                    </div>
+                    <div class="text-gray-300">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                    </div>
+                </a>
+            </section>
+
+            <section id="log-progress" class="content-section hidden space-y-6">
+                
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-gray-800 flex items-center text-sm">
+                            <span class="bg-purple-100 text-purple-600 p-1.5 rounded-lg mr-2">📅</span> Jadwal Latihan
+                        </h3>
+                        <div class="flex gap-1">
+                            <button id="prevWeek" class="px-2 py-1 bg-gray-100 rounded hover:bg-gray-200 text-xs">❮</button>
+                            <span id="calendarLabel" class="text-xs font-bold text-gray-600 py-1 px-2">Minggu Ini</span>
+                            <button id="nextWeek" class="px-2 py-1 bg-gray-100 rounded hover:bg-gray-200 text-xs">❯</button>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-gray-400 mb-2 italic">Ketuk ikon di bawah untuk mencatat latihan</p>
+                    <div id="calendarContainer" class="calendar-grid"></div>
+                </div>
+
+                <div id="logFormContainer" class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 transition-all duration-300 ring-0 focus-within:ring-2 ring-blue-200">
+                    <h3 class="font-bold text-gray-800 mb-4 flex items-center text-sm">
+                        <span class="bg-green-100 text-green-600 p-1.5 rounded-lg mr-2">📝</span> Catat Latihan
+                    </h3>
+                    <form id="logForm" class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Tanggal</label>
+                                <input type="date" id="logDate" class="w-full bg-gray-50 border border-gray-200 p-2 rounded-lg text-sm outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Jenis Latihan</label>
+                                <select id="logType" class="w-full bg-gray-50 border border-gray-200 p-2 rounded-lg text-sm outline-none focus:border-blue-500">
+                                    <option value="Aerobik">🏃‍♂️ Aerobik</option>
+                                    <option value="Kekuatan">💪 Kekuatan</option>
+                                    <option value="Peregangan">🧘 Peregangan</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label id="valLabel" class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Durasi (Menit)</label>
+                                <input type="number" id="logValue" class="w-full bg-gray-50 border border-gray-200 p-2 rounded-lg text-sm text-center" placeholder="30">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">RPE (6-20)</label>
+                                <input type="number" id="logBorg" class="w-full bg-gray-50 border border-gray-200 p-2 rounded-lg text-sm text-center" placeholder="13">
+                            </div>
+                        </div>
+
+                        <div class="bg-red-50 p-3 rounded-xl border border-red-100">
+                            <label class="block text-[10px] font-bold text-red-700 mb-2">🚨 Keluhan (Wajib Centang jika ada)</label>
+                            <div class="flex flex-wrap gap-2">
+                                <label class="flex items-center gap-2 bg-white px-2 py-1 rounded border border-red-100 text-xs">
+                                    <input type="checkbox" class="red-flag-check text-red-600" value="Nyeri Dada"> Nyeri Dada
+                                </label>
+                                <label class="flex items-center gap-2 bg-white px-2 py-1 rounded border border-red-100 text-xs">
+                                    <input type="checkbox" class="red-flag-check text-red-600" value="Pusing"> Pusing
+                                </label>
+                                <label class="flex items-center gap-2 bg-white px-2 py-1 rounded border border-red-100 text-xs">
+                                    <input type="checkbox" class="red-flag-check text-red-600" value="Sesak"> Sesak
+                                </label>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="btnSaveLog" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold shadow-md hover:bg-blue-700 transition text-sm">Simpan Laporan</button>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-gray-800 flex items-center text-sm">
+                            <span class="bg-orange-100 text-orange-600 p-1.5 rounded-lg mr-2">📈</span> Progres
+                        </h3>
+                        <select id="chartFilter" class="text-xs border border-gray-300 rounded-lg px-2 py-1 outline-none focus:border-blue-500 bg-white font-semibold text-blue-600">
+                            <option value="Aerobik">Aerobik (Menit)</option>
+                            <option value="Kekuatan">Kekuatan (Kg)</option>
+                            <option value="Peregangan">Peregangan (Menit)</option>
+                        </select>
+                    </div>
+                    <div class="relative h-64 w-full">
+                        <canvas id="progressChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="p-3 border-b border-gray-200 bg-gray-50 font-bold text-gray-700 text-xs uppercase">Riwayat Terbaru</div>
+                    <div id="logHistoryList" class="divide-y divide-gray-100 max-h-60 overflow-y-auto">
+                        <div class="p-4 text-center text-gray-400 text-xs">Memuat data...</div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="profile-tab" class="content-section hidden space-y-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+                    <h3 class="font-bold text-lg text-gray-800 mb-4 border-b pb-2">Identitas Pasien</h3>
+                    <form id="profileUpdateForm" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">Nama Lengkap</label>
+                            <input type="text" id="tabProfName" class="w-full px-4 py-2 border rounded-xl bg-gray-50 text-gray-700 focus:bg-white focus:ring-2 focus:ring-blue-500 transition" required>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">Nomor WhatsApp</label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500 text-sm">📞</span>
+                                <input type="tel" id="tabProfWa" class="w-full pl-10 px-4 py-2 border rounded-xl bg-gray-50 text-gray-700 focus:bg-white focus:ring-2 focus:ring-blue-500 transition" placeholder="08..." required>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 mb-1">Tanggal Lahir</label>
+                                <input type="date" id="tabProfDob" class="w-full px-4 py-2 border rounded-xl bg-gray-50 text-gray-700 focus:bg-white focus:ring-2 focus:ring-blue-500 transition" required>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 mb-1">Jenis Kelamin</label>
+                                <select id="tabProfGender" class="w-full px-4 py-2 border rounded-xl bg-gray-50 text-gray-700 focus:bg-white focus:ring-2 focus:ring-blue-500 transition" required>
+                                    <option value="Laki-laki">Laki-laki</option>
+                                    <option value="Perempuan">Perempuan</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="pt-2">
+                            <button type="submit" id="btnUpdateProfile" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-md">Perbarui Data</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <div id="safetyAlertModal" class="fixed inset-0 bg-gray-900 bg-opacity-95 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 text-center animate-pulse border-4 border-red-500 max-w-sm w-full shadow-2xl">
+            <h2 class="text-3xl font-extrabold text-red-600 mb-2">BERHENTI!</h2>
+            <p class="text-gray-800 font-bold mb-4">Terdeteksi tanda bahaya.</p>
+            
+            <div class="space-y-3 mb-4">
+                <a href="tel:112" class="block w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-bold shadow-lg flex items-center justify-center gap-2 transform active:scale-95 transition">
+                    🚑 Panggil Darurat 112
+                </a>
+                
+                <a href="https://wa.me/6285377380893?text=DOKTER!%20Saya%20mengalami%20keluhan%20nyeri%20dada/sesak/pusing%20saat%20latihan.%20Mohon%20bantuan." target="_blank" class="block w-full bg-green-500 hover:bg-green-600 text-white py-3 rounded-xl font-bold shadow-lg flex items-center justify-center gap-2 transform active:scale-95 transition">
+                    💬 Lapor Dokter (WA)
+                </a>
+            </div>
+
+            <button id="dismissAlertBtn" class="block w-full border border-gray-300 py-3 rounded-xl text-gray-500 text-sm hover:bg-gray-50 font-semibold">Saya sudah istirahat & membaik</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, doc, setDoc, getDoc, query, where, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDyAS43qWWeWJbGvKkT4AV96PUmJB-8MII",
+            authDomain: "rehabjantung-f1954.firebaseapp.com",
+            projectId: "rehabjantung-f1954",
+            storageBucket: "rehabjantung-f1954.firebasestorage.app",
+            messagingSenderId: "838077478108",
+            appId: "1:838077478108:web:491302dea71675ba503019",
+            measurementId: "G-KC6VNY39NM"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let userProfile = null;
+        let allUserLogs = [];
+        let calendarDate = new Date();
+        let myChart = null;
+
+        // FUNGSI GANTI MODE LOGIN/REGISTER
+        window.switchAuthMode = (mode) => {
+            if(mode === 'register') {
+                document.getElementById('loginView').classList.add('hidden');
+                document.getElementById('registerView').classList.remove('hidden');
+            } else {
+                document.getElementById('registerView').classList.add('hidden');
+                document.getElementById('loginView').classList.remove('hidden');
+            }
+        };
+
+        // --- UPDATE 1: Terima parameter dateStr ---
+        window.selectExercise = (type, dateStr) => {
+            const logSelect = document.getElementById('logType');
+            logSelect.value = type;
+            logSelect.dispatchEvent(new Event('change'));
+
+            // --- UPDATE 2: Set input tanggal ---
+            if(dateStr) {
+                document.getElementById('logDate').value = dateStr;
+            }
+
+            const chartSelect = document.getElementById('chartFilter');
+            chartSelect.value = type;
+            chartSelect.dispatchEvent(new Event('change'));
+
+            const formContainer = document.getElementById('logFormContainer');
+            document.querySelector('button[data-target="log-progress"]').click();
+            
+            setTimeout(() => {
+                formContainer.scrollIntoView({behavior: 'smooth', block: 'center'});
+                formContainer.classList.add('ring-2', 'ring-blue-400');
+                setTimeout(() => formContainer.classList.remove('ring-2', 'ring-blue-400'), 1000);
+            }, 100);
+        };
+
+        // --- AUTH FLOW ---
+        onAuthStateChanged(auth, async (user) => {
+            const authDiv = document.getElementById('authOverlay');
+            const appDiv = document.getElementById('appContainer');
+            const profileDiv = document.getElementById('profileSetupModal');
+            
+            if (user) {
+                currentUser = user;
+                authDiv.classList.add('hidden');
+
+                try {
+                    const userDocRef = doc(db, "users", user.uid);
+                    const userSnap = await getDoc(userDocRef);
+
+                    if (userSnap.exists()) {
+                        userProfile = userSnap.data();
+                        document.getElementById('displayUserName').innerText = userProfile.name;
+                        
+                        populateProfileTab(userProfile);
+
+                        if (!userProfile.waNumber) {
+                            showProfileSetup(user);
+                        } else {
+                            appDiv.classList.remove('hidden');
+                            profileDiv.classList.add('hidden');
+                            listenToData();
+                        }
+
+                    } else {
+                        // User baru daftar -> Langsung arahkan ke isi data diri
+                        showProfileSetup(user);
+                        appDiv.classList.add('hidden');
+                    }
+                } catch (e) {
+                    console.error("Error fetching profile:", e);
+                    alert("Koneksi bermasalah.");
+                }
+
+            } else {
+                currentUser = null;
+                userProfile = null;
+                authDiv.classList.remove('hidden');
+                appDiv.classList.add('hidden');
+                profileDiv.classList.add('hidden');
+                // Reset ke tampilan login saat logout
+                window.switchAuthMode('login');
+            }
+        });
+
+        function showProfileSetup(user) {
+            const profileDiv = document.getElementById('profileSetupModal');
+            document.getElementById('setupEmailDisplay').innerText = user.email;
+            
+            if(userProfile) {
+                document.getElementById('profName').value = userProfile.name || '';
+                document.getElementById('profDob').value = userProfile.dob || '';
+            }
+            
+            profileDiv.classList.remove('hidden');
+        }
+
+        function populateProfileTab(data) {
+            document.getElementById('tabProfName').value = data.name || '';
+            document.getElementById('tabProfWa').value = data.waNumber || '';
+            document.getElementById('tabProfDob').value = data.dob || '';
+            document.getElementById('tabProfGender').value = data.gender || '';
+        }
+
+        // HANDLER LOGIN
+        document.getElementById('formLogin').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const pass = document.getElementById('loginPass').value;
+            const loadDiv = document.getElementById('loadingAuth');
+            
+            loadDiv.classList.remove('hidden');
+            try {
+                await signInWithEmailAndPassword(auth, email, pass);
+            } catch (err) {
+                alert("Gagal Masuk: Email atau Password salah.");
+                loadDiv.classList.add('hidden');
+            }
+        });
+
+        // HANDLER REGISTER
+        document.getElementById('formRegister').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('regEmail').value;
+            const pass = document.getElementById('regPass').value;
+            const loadDiv = document.getElementById('loadingAuth');
+
+            if(pass.length < 6) {
+                return alert("Password minimal 6 karakter demi keamanan akun.");
+            }
+            
+            loadDiv.classList.remove('hidden');
+            try {
+                await createUserWithEmailAndPassword(auth, email, pass);
+                // Berhasil -> onAuthStateChanged akan jalan -> showProfileSetup
+            } catch (err) {
+                if(err.code === 'auth/email-already-in-use') {
+                    alert("Email sudah terdaftar! Silakan Login saja.");
+                    window.switchAuthMode('login');
+                } else {
+                    alert("Gagal Daftar: " + err.message);
+                }
+                loadDiv.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('btnLogout').addEventListener('click', () => signOut(auth));
+        document.getElementById('btnCancelSetup').addEventListener('click', () => signOut(auth));
+
+        // --- SIMPAN PROFIL ---
+        document.getElementById('profileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnSaveProfile');
+            btn.disabled = true; btn.innerText = "Menyimpan...";
+
+            const name = document.getElementById('profName').value;
+            const dob = document.getElementById('profDob').value;
+            const gender = document.getElementById('profGender').value;
+            const wa = document.getElementById('profWa').value;
+
+            try {
+                await setDoc(doc(db, "users", currentUser.uid), {
+                    name: name,
+                    dob: dob,
+                    gender: gender,
+                    waNumber: wa, 
+                    email: currentUser.email,
+                    createdAt: serverTimestamp() 
+                }, { merge: true });
+                location.reload(); 
+            } catch (err) {
+                alert("Gagal menyimpan profil: " + err.message);
+                btn.disabled = false; btn.innerText = "Simpan Data";
+            }
+        });
+
+        // Update Profil Tab
+        document.getElementById('profileUpdateForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnUpdateProfile');
+            btn.disabled = true; btn.innerText = "Mengupdate...";
+
+            const name = document.getElementById('tabProfName').value;
+            const wa = document.getElementById('tabProfWa').value;
+            const dob = document.getElementById('tabProfDob').value;
+            const gender = document.getElementById('tabProfGender').value;
+
+            try {
+                await setDoc(doc(db, "users", currentUser.uid), {
+                    name: name,
+                    dob: dob,
+                    gender: gender,
+                    waNumber: wa,
+                }, { merge: true });
+                alert("Profil berhasil diperbarui!");
+                document.getElementById('displayUserName').innerText = name;
+                userProfile.name = name; 
+                userProfile.waNumber = wa;
+            } catch (err) {
+                alert("Gagal update: " + err.message);
+            } finally {
+                btn.disabled = false; btn.innerText = "Perbarui Data";
+            }
+        });
+
+        // --- NAVIGASI & LOGIC LAIN ---
+        function switchTab(targetId) {
+            document.querySelectorAll('.content-section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(targetId).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-btn').forEach(btn => { 
+                if(btn.dataset.target === targetId) {
+                    btn.classList.add('nav-active'); btn.classList.remove('nav-inactive');
+                } else {
+                    btn.classList.remove('nav-active'); btn.classList.add('nav-inactive');
+                }
+            });
+
+            if(targetId === 'profile-tab') {
+                document.querySelectorAll('.nav-btn').forEach(btn => { btn.classList.remove('nav-active'); btn.classList.add('nav-inactive'); });
+            }
+        }
+
+        document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.target)));
+        document.getElementById('btnProfileNav').addEventListener('click', () => switchTab('profile-tab'));
+
+        const typeSelect = document.getElementById('logType');
+        const valLabel = document.getElementById('valLabel');
+        const valInput = document.getElementById('logValue');
+
+        typeSelect.addEventListener('change', () => {
+            if (typeSelect.value === 'Kekuatan') {
+                valLabel.innerText = "Beban (Kg)";
+                valInput.placeholder = "5";
+            } else {
+                valLabel.innerText = "Durasi (Menit)";
+                valInput.placeholder = "30";
+            }
+        });
+
+        document.getElementById('logForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if(!currentUser) return;
+            const btn = document.getElementById('btnSaveLog');
+            btn.disabled = true; btn.innerText = "Menyimpan...";
+
+            const type = document.getElementById('logType').value;
+            const val = parseInt(document.getElementById('logValue').value) || 0;
+            let duration = 0, weight = 0;
+            if(type === 'Kekuatan') weight = val; else duration = val;
+
+            let complaints = [];
+            document.querySelectorAll('.red-flag-check:checked').forEach(cb => complaints.push(cb.value));
+
+            try {
+                await addDoc(collection(db, "laporan_rehab"), {
+                    userId: currentUser.uid,
+                    date: document.getElementById('logDate').value,
+                    type: type,
+                    duration: duration,
+                    weight: weight,
+                    borg: parseInt(document.getElementById('logBorg').value) || 0,
+                    complaints: complaints,
+                    timestamp: serverTimestamp()
+                });
+                alert("Data tersimpan!");
+                document.getElementById('logForm').reset();
+                document.getElementById('logDate').valueAsDate = new Date();
+                typeSelect.dispatchEvent(new Event('change'));
+            } catch (err) { alert("Error: " + err.message); } 
+            finally { btn.disabled = false; btn.innerText = "Simpan Laporan"; }
+        });
+
+        function listenToData() {
+            const q = query(collection(db, "laporan_rehab"), where("userId", "==", currentUser.uid), orderBy("date", "desc"));
+            onSnapshot(q, (snapshot) => {
+                allUserLogs = [];
+                const listDiv = document.getElementById('logHistoryList');
+                listDiv.innerHTML = "";
+                if(snapshot.empty) listDiv.innerHTML = "<div class='p-4 text-center text-gray-400 text-xs'>Belum ada riwayat.</div>";
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    allUserLogs.push(data);
+                    const valDisplay = data.type === 'Kekuatan' ? `${data.weight} Kg` : `${data.duration} mnt`;
+                    const dateFmt = new Date(data.date).toLocaleDateString('id-ID', {day:'numeric', month:'short'});
+                    const isDanger = data.complaints && data.complaints.length > 0;
+                    const item = document.createElement('div');
+                    item.className = "p-3 flex justify-between items-center hover:bg-gray-50";
+                    item.innerHTML = `<div><p class="font-bold text-gray-800 text-xs">${dateFmt}</p><p class="text-[10px] text-gray-500">${data.type} • ${valDisplay}</p></div><div class="text-right"><span class="inline-block px-2 py-0.5 bg-gray-100 rounded text-[10px] font-bold">RPE ${data.borg}</span>${isDanger ? `<span class="block mt-0.5 text-[10px] text-red-600 font-bold">⚠️ ${data.complaints[0]}</span>` : ''}</div>`;
+                    listDiv.appendChild(item);
+                });
+                renderCalendar();
+                renderChart(); 
+            }, (error) => console.error(error));
+        }
+
+        document.getElementById('chartFilter').addEventListener('change', renderChart);
+        function renderChart() {
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            const filterType = document.getElementById('chartFilter').value || "Aerobik"; 
+            const sorted = [...allUserLogs].sort((a,b) => new Date(a.date) - new Date(b.date));
+            const allDates = [...new Set(sorted.map(l => l.date))].slice(-10);
+            const aeroData = [], strData = [], flexData = [];
+            allDates.forEach(d => {
+                const logs = sorted.filter(l => l.date === d);
+                aeroData.push(logs.filter(l => l.type === 'Aerobik').reduce((s,l) => s + l.duration, 0) || null);
+                strData.push(logs.filter(l => l.type === 'Kekuatan').reduce((m,l) => Math.max(m, l.weight), 0) || null);
+                flexData.push(logs.filter(l => l.type === 'Peregangan').reduce((s,l) => s + l.duration, 0) || null);
+            });
+            const dsAerobik = { label: 'Aerobik', data: aeroData, borderColor: '#3B82F6', tension: 0.3, yAxisID: 'y', spanGaps: true, pointRadius: 4 };
+            const dsKekuatan = { label: 'Kekuatan (Beban)', data: strData, borderColor: '#EF4444', borderDash: [5,5], tension: 0.3, yAxisID: 'y1', spanGaps: true, pointRadius: 4 };
+            const dsPeregangan = { label: 'Peregangan', data: flexData, borderColor: '#10B981', tension: 0.3, yAxisID: 'y', spanGaps: true, pointRadius: 4 };
+            
+            let datasetsToShow = [];
+            if (filterType === 'Aerobik') datasetsToShow = [dsAerobik];
+            else if (filterType === 'Kekuatan') datasetsToShow = [dsKekuatan];
+            else if (filterType === 'Peregangan') datasetsToShow = [dsPeregangan];
+
+            if(myChart) myChart.destroy();
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: allDates.map(d => new Date(d).getDate() + '/' + (new Date(d).getMonth()+1)), datasets: datasetsToShow },
+                options: {
+                    responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { position: 'left', title: {display: true, text: 'Waktu (Menit)'}, suggestedMax: 30, display: (filterType !== 'Kekuatan') },
+                        y1: { position: 'right', title: {display: true, text: 'Beban (Kg)'}, grid: {drawOnChartArea: false}, suggestedMax: 5, display: (filterType === 'Kekuatan') },
+                        x: { grid: {display: false} }
+                    }
+                }
+            });
+        }
+
+        function renderCalendar() {
+            const cont = document.getElementById('calendarContainer'); cont.innerHTML = "";
+            const start = new Date(calendarDate); start.setDate(start.getDate() - start.getDay());
+            const end = new Date(start); end.setDate(start.getDate()+6);
+            document.getElementById('calendarLabel').innerText = `${start.getDate()}/${start.getMonth()+1} - ${end.getDate()}/${end.getMonth()+1}`;
+            for(let i=0; i<7; i++){
+                const cur = new Date(start); cur.setDate(start.getDate()+i);
+                
+                // --- PENTING: Dapatkan string format tanggal (YYYY-MM-DD) ---
+                const dStr = cur.toISOString().split('T')[0];
+                
+                let targets = ["Peregangan"];
+                if([1,2,4].includes(i)) targets.push("Aerobik"); else if([3,5].includes(i)) targets.push("Kekuatan");
+                const done = allUserLogs.filter(l => l.date === dStr).map(l => l.type);
+                const isToday = new Date().toISOString().split('T')[0] === dStr;
+                
+                let html = `<div class="calendar-day bg-white border border-gray-100 rounded-lg p-1 flex flex-col items-center">
+                    <div class="${isToday?'text-blue-600 font-bold':'text-gray-400'} text-[10px] mb-1">${['M','S','S','R','K','J','S'][i]} ${cur.getDate()}</div>
+                    <div class="flex flex-col gap-1 w-full items-center">`;
+                
+                targets.forEach(t => {
+                    let icon = t==="Aerobik"?"🏃":(t==="Kekuatan"?"💪":"🧘");
+                    
+                    // --- UPDATE 3: Kirim parameter tanggal (dStr) saat diklik ---
+                    let clickAttr = `onclick="window.selectExercise('${t}', '${dStr}')"`;
+                    
+                    html += done.includes(t) 
+                        ? `<button ${clickAttr} class="clickable-icon w-full bg-green-100 hover:bg-green-200 transition rounded text-[10px] text-center text-green-700 py-0.5 cursor-pointer">${icon} <span class="text-[8px]">✓</span></button>`
+                        : `<button ${clickAttr} class="clickable-icon w-full bg-gray-50 border border-dashed border-gray-300 hover:bg-blue-50 hover:border-blue-300 transition rounded text-[10px] text-center text-gray-400 py-0.5 cursor-pointer" title="Klik untuk catat">${icon}</button>`;
+                });
+                
+                if (i === 3) {
+                    const patientName = userProfile ? userProfile.name : 'Pasien';
+                    const message = encodeURIComponent(`Halo Dokter, saya ${patientName} siap untuk konsul WA hari ini.`);
+                    const waLink = `https://wa.me/6285377380893?text=${message}`;
+                    html += `<a href="${waLink}" target="_blank" class="mt-1 w-full bg-green-500 hover:bg-green-600 text-white rounded text-[8px] py-1 text-center font-bold no-underline block shadow-sm">📞 WA</a>`;
+                }
+                const div = document.createElement('div'); div.innerHTML = html + "</div></div>";
+                cont.appendChild(div.firstChild);
+            }
+        }
+
+        document.getElementById('prevWeek').addEventListener('click', ()=>{calendarDate.setDate(calendarDate.getDate()-7); renderCalendar();});
+        document.getElementById('nextWeek').addEventListener('click', ()=>{calendarDate.setDate(calendarDate.getDate()+7); renderCalendar();});
+        const checkSafety = () => {
+            let tr = false;
+            if(parseInt(document.getElementById('logBorg').value)>15) tr=true;
+            document.querySelectorAll('.red-flag-check:checked').forEach(()=>tr=true);
+            if(tr) document.getElementById('safetyAlertModal').classList.remove('hidden');
+        };
+        document.getElementById('logBorg').addEventListener('input', checkSafety);
+        document.querySelectorAll('.red-flag-check').forEach(cb => cb.addEventListener('change', checkSafety));
+        document.getElementById('dismissAlertBtn').addEventListener('click', () => document.getElementById('safetyAlertModal').classList.add('hidden'));
+        document.getElementById('logDate').valueAsDate = new Date();
+    </script>
+</body>
+</html>
